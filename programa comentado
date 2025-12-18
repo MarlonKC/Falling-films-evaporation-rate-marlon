@@ -1,6 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
-import matplotlib.ticker as ticker # Importante para formatar os eixos
+import matplotlib.ticker as ticker
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from matplotlib.colors import to_rgba, LogNorm
 
@@ -14,8 +14,8 @@ Ra  = 2.26e6     # [J/kg] Calor Latente
 cp  = 4180.0     # [J/kg·K] Calor Específico
 
 # Condições de Contorno
-T_s_ext = 373.15   # [K] Externo (100°C)
-T_s_int = 342.15   # [K] Interno (~69°C)
+T_s_ext = 373.15   # [K] Externo
+T_s_int = 342.15   # [K] Interno
 
 # Condutividades
 ke = 0.68        # [W/mK] Externo
@@ -64,10 +64,10 @@ def calc_U_global_artigo(Re_l, Re_v, Re_c, Pr_ext):
     Termo_Ext = 1.88e-5 * (Re_c**0.1418) * (Pr_ext**3.1975)
     b = (D_ext - D_int) / 2.0
     Termo_Wall = (b * D_int) / (kw * D_ext)
-
+    
     h_i = get_h_interno(Re_l, Re_v)
     Termo_Int = 1.0 / h_i
-
+    
     R_total = Termo_Ext + Termo_Wall + Termo_Int
     return 1.0 / R_total, Termo_Int
 
@@ -86,7 +86,7 @@ def calc_Tw_robusto(Re_l, Re_v, Re_c, Pr_ext):
     C_int = h_i
     R_wall = (D_int * np.log(D_ext/D_int)) / (2 * kw)
     R_eq_ext = (1.0/(h_o * (D_ext/D_int))) + R_wall
-
+    
     Tw = ((1.0/R_eq_ext) * T_s_ext + C_int * T_s_int) / ((1.0/R_eq_ext) + C_int)
     U = 1.0 / ((1.0/C_int) + R_eq_ext)
     return Tw, U
@@ -96,121 +96,95 @@ def calc_Tw_robusto(Re_l, Re_v, Re_c, Pr_ext):
 # ==============================================================================
 
 def plot_prandtl_layers_theoretical():
-    """
-    [Figura 2] Perfil das Camadas Limite.
-    Mostra o desprendimento (delta_t > delta) ou confinamento (delta_t < delta).
-    """
+    """ [Figura 2] Perfil das Camadas Limite """
     Pr_vals = [0.7, 1.0, 100.0]
     y = np.linspace(0, 1.8, 300)
     fig, axes = plt.subplots(1, 3, figsize=(14, 4), sharey=True)
-
+    
     for ax, Pr in zip(axes, Pr_vals):
         d_dyn = 1.0
-        d_th = d_dyn * (Pr**(-1.0/3.0))
+        d_th = d_dyn * (Pr**(-1.0/3.0)) 
         u = np.where(y<=d_dyn, 2*y - y**2, 1.0)
         T = np.where(y<=d_th, y/d_th, 1.0)
-
         ax.plot(u, y, 'k-', lw=2, label='Velocidade ($u$)')
         ax.plot(T, y, 'r--', lw=2, label='Temperatura ($T$)')
-
         ax.axhline(d_dyn, c='k', ls=':', alpha=0.5)
         ax.text(0.05, d_dyn+0.05, r'$\delta_{dyn}$', color='k', fontsize=10)
-
         ax.axhline(d_th, c='r', ls=':', alpha=0.5)
         ax.text(0.5, d_th+0.05, r'$\delta_{th}$', color='r', fontsize=10)
-
         ax.set_title(f'Pr = {Pr}')
         ax.set_ylim(0, 2.0)
         ax.fill_betweenx(y, 0, u, color='gray', alpha=0.1)
         ax.fill_betweenx(y, 0, T, color='red', alpha=0.1)
-
     axes[0].set_ylabel('Distância Normalizada ($y$)')
-    axes[2].legend(loc='upper right')
+    axes[2].legend(loc='lower right')
     plt.suptitle(r"Influência do Prandtl: $\delta_t \approx \delta \cdot Pr^{-1/3}$")
     plt.tight_layout(); plt.show()
 
-
-def plot_influencia_externa_aprimorada():
-    """ [Figura 4] Sensibilidade 1D Externa (Apenas Pr Água) """
-    fig, ax = plt.subplots(figsize=(8, 6))
-    r_c = np.linspace(10, 2000, 300)
-    pr_agua = 1.7
-    _, U = calc_Tw_robusto(Re_l_sens, Re_v_sens, r_c, pr_agua)
+def plot_influencia_adimensionais_nusselt():
+    """ 
+    [RESTAURADA] Sensibilidade 1D Multipla.
+    Mostra influência isolada de Re_L, Re_V e Re_C.
+    """
+    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(16, 5))
+    
+    # 1. Re Liquido
+    r_l = np.linspace(100, 3000, 200)
+    _, U = calc_Tw_robusto(r_l, Re_v_sens, Re_c_sens, Pr_ext_sens)
     Nu = U * D_int / ki
-    ax.plot(r_c, Nu, 'g-', lw=2.5, label=f'Pr={pr_agua} (Água)')
-    ax.set_xlabel('Reynolds Condensado ($Re_c$)')
-    ax.set_ylabel('Nusselt Global ($Nu_U$)')
-    ax.set_title('Influência do Filme Externo')
-    ax.grid(True, alpha=0.3); ax.legend(); plt.tight_layout(); plt.show()
+    ax1.plot(r_l, Nu, 'b-', lw=2); ax1.axvline(Re_crit_filme, c='k', ls='--')
+    ax1.set_xlabel('$Re_{Líquido}$'); ax1.set_ylabel('Nu Global'); ax1.set_title('Influência Interna')
+    ax1.grid(True, alpha=0.3)
+
+    # 2. Re Vapor
+    r_v = np.logspace(3, 5, 200)
+    _, U = calc_Tw_robusto(Re_l_sens, r_v, Re_c_sens, Pr_ext_sens)
+    Nu = U * D_int / ki
+    ax2.semilogx(r_v, Nu, 'r-', lw=2)
+    ax2.set_xlabel('$Re_{Vapor}$'); ax2.set_title('Influência do Vapor')
+    ax2.grid(True, alpha=0.3)
+
+    # 3. Re Condensado
+    r_c = np.linspace(10, 1000, 200)
+    _, U = calc_Tw_robusto(Re_l_sens, Re_v_sens, r_c, 1.7)
+    Nu = U * D_int / ki
+    ax3.plot(r_c, Nu, 'g-', lw=2)
+    ax3.set_xlabel('$Re_{Condensado}$'); ax3.set_title('Influência Externa')
+    ax3.grid(True, alpha=0.3)
+    plt.tight_layout(); plt.show()
 
 def plot_espessura_externa():
-    """ 
-    Gráfico da Espessura Externa vs Reynolds 
-    """
-    #Configuração do Range de Reynolds
-    Re_c = np.logspace(-1, 3.7, 500) # De 0.1 at#é ~5000
+    """ Gráfico da Espessura Externa vs Reynolds """
+    Re_c = np.logspace(-1, 3.7, 500)
     pr_agua = 1.7
-    
-    # Cálculo da espessura (baseado na sua fórmula ke / h_o)
-    # ke = 0.68
-    ke_val = 0.68
     h_o = 5.32e4 * (Re_c**-0.1418) * (pr_agua**-3.1975)
-    delta_e = (ke_val / h_o) * 1000  # em mm
+    delta_e = (ke / h_o) * 1000
     
     fig, ax = plt.subplots(figsize=(10, 6))
-    
-    # Plotagem
     ax.plot(Re_c, delta_e, color='firebrick', lw=2.5)
-    
-    # Configuração de Escalas
-    ax.set_yscale('linear')
-    ax.set_xscale('log')
+    ax.set_yscale('linear'); ax.set_xscale('log')
     ax.yaxis.set_major_formatter(ticker.FormatStrFormatter('%.3f'))
-    
-    # Garante que os números apareçam como decimais e não notação científica
-    ax.yaxis.set_minor_formatter(ticker.NullFormatter()) 
-    
-    # Ajuste de Limites (Máximo ao Mínimo)
-    ax.set_ylim(delta_e.min(), delta_e.max())
-    ax.set_xlim(0.1, 5000)
-    
-    # Labels e Estética
     ax.set_xlabel('Reynolds Condensado ($Re_c$)')
     ax.set_ylabel('Espessura do Filme Externo (mm)')
     ax.set_title('Sensibilidade da Espessura Externa ao Reynolds')
-    
-    # Grade suave para facilitar a leitura das ordens de grandeza
     ax.grid(True, which="both", ls="-", alpha=0.3)
-    
-    plt.tight_layout()
-    plt.show()
+    plt.tight_layout(); plt.show()
 
 def plot_physical_thickness_growth():
-    """ Gera uma representação visual do perfil de espessura conforme Re aumenta """
+    """ Perfil de espessura interna vs Reynolds """
     Re_range = np.linspace(100, 5000, 100)
     Gamma = Re_range * mu / 4.0
     Delta = np.array([get_delta_interno(G, R)*1000 for G,R in zip(Gamma, Re_range)])
 
     fig, ax = plt.subplots(figsize=(10, 4))
-    
-    # Desenha a "parede" do tubo em y=0
     ax.axhline(0, color='gray', lw=3, label='Parede do Tubo')
-    
-    # Preenche a área do filme (espessura)
     ax.fill_between(Re_range, 0, Delta, color='skyblue', alpha=0.6, label='Filme Líquido')
     ax.plot(Re_range, Delta, color='blue', lw=1.5)
-    
-    # Transição Laminar/Turbulento
     ax.axvline(Re_crit_filme, color='red', ls='--', alpha=0.6)
     ax.text(Re_crit_filme+50, np.max(Delta)*0.8, 'Transição\nLaminar-Turbulento', color='red')
-
-    ax.set_xlabel('Reynolds (Re)')
-    ax.set_ylabel('Espessura Real (mm)')
+    ax.set_xlabel('Reynolds (Re)'); ax.set_ylabel('Espessura Real (mm)')
     ax.set_title('Filme interno vs Reynolds líquido')
-    ax.set_ylim(0, np.max(Delta)*1.2)
-    ax.grid(True, alpha=0.2)
-    ax.legend()
-    
+    ax.set_ylim(0, np.max(Delta)*1.2); ax.grid(True, alpha=0.2); ax.legend()
     plt.tight_layout(); plt.show()
 
 def plot_contour_nusselt_externo():
@@ -239,17 +213,17 @@ def executar_simulacao(gamma_ini, Pr_case):
     de_vec = np.zeros_like(x_axial)
     Rel_vec = np.zeros_like(x_axial)
     Rec_vec = np.zeros_like(x_axial)
-
+    
     Gamma = gamma_ini
     m_vapor = 0.001
-    Re_c = 50.0
-
+    Re_c = 50.0 
+    
     for i, x in enumerate(x_axial):
         Re_l = (4.0 * Gamma) / mu
         Rel_vec[i] = Re_l
         Re_v = max(100.0, (4.0 * m_vapor)/(np.pi*D_int*1.2e-5))
-        Re_c += 1.5
-
+        Re_c += 1.5 
+        
         di_vec[i] = get_delta_interno(Gamma, Re_l)
         h_o = get_h_externo(Re_c, Pr_case)
         de_vec[i] = ke / h_o
@@ -257,7 +231,7 @@ def executar_simulacao(gamma_ini, Pr_case):
         Tw, U = calc_Tw_robusto(Re_l, Re_v, Re_c, Pr_case)
         Tw_vec[i] = Tw
         q = U * (T_s_ext - T_s_int)
-
+        
         dx = x_axial[1] - x_axial[0] if i>0 else x_axial[0]
         m_evap = (q * np.pi * D_int * dx) / Ra
         m_vapor += m_evap
@@ -267,7 +241,7 @@ def executar_simulacao(gamma_ini, Pr_case):
     return {"x":x_axial, "Tw":Tw_vec, "di":di_vec, "de":de_vec, "Pr":Pr_case, "Rel":Rel_vec}
 
 # ==============================================================================
-# 5. VISUALIZAÇÃO DE CAMPO 2D (SPLIT AXES + QUIVERS OTIMIZADOS)
+# 5. VISUALIZAÇÃO DE CAMPO 2D
 # ==============================================================================
 
 def plot_diagnostico_espessura(res):
@@ -280,7 +254,7 @@ def plot_diagnostico_espessura(res):
     ax1.set_ylabel('Espessura (mm)', color='k'); ax1.set_xlabel('Posição Axial x (m)')
     ax1.legend(loc='upper left'); ax1.grid(True, alpha=0.3)
     ax1.set_title(f'Desenvolvimento das Camadas Limite (Pr = {res["Pr"]})')
-
+    
     ax2 = ax1.twinx()
     ax2.plot(res["x"], res["Rel"], 'b:', label='Re Líquido')
     ax2.set_ylabel('Reynolds', color='b'); ax2.set_yscale('log')
@@ -301,7 +275,6 @@ def perfil_temp_linear(y, d, Tw, Ts):
     return Tw + (Ts-Tw)*eta
 
 def plot_vetores_no_eixo(ax, side, colors, x_grid, d_plot, n_quivers, pref, n_setas_internas=16):
-    """ Desenha perfis de velocidade e setas internas """
     x_pos_list = np.linspace(x_grid[0]+0.1*L, x_grid[-1]-0.1*L, n_quivers)
     for idx, x_pos in enumerate(x_pos_list):
         color = colors[idx % len(colors)]
@@ -310,9 +283,8 @@ def plot_vetores_no_eixo(ax, side, colors, x_grid, d_plot, n_quivers, pref, n_se
         u = perfil_velocidade(y, d, pref)
         u_norm = u/(u.max() if u.max()>0 else 1)
         r = (-1 if side=='int' else 1)*(y*1000.0)
-
         ax.plot(r, x_pos + u_norm*0.15, color=color, lw=1.5)
-
+        
         yq = np.linspace(0, d, n_setas_internas + 1)[1:]
         uq = perfil_velocidade(yq, d, pref)
         uqn = uq/(u.max() if u.max()>0 else 1)
@@ -325,79 +297,78 @@ def plot_campo_2d_assimétrico(res):
     """ [Figura 6b] Colourplot Split Axes """
     x = res["x"]; Tw = res["Tw"]; di = res["di"]*1000; de = res["de"]*1000
     Pr_val = res["Pr"]
-
     x_grid = np.linspace(0.01, L, 400)
     Tw_g = np.interp(x_grid, x, Tw)
     di_g = np.interp(x_grid, x, di)
     de_g = np.interp(x_grid, x, de)
-
+    
     de_visual = de_g if Pr_val < 10 else np.clip(de_g, 0, np.max(di_g)*3.0)
-
-    # Split Grid
+    
     max_di = np.max(di_g) * 1.1; max_de = np.max(de_visual) * 1.1
     r_vec_i = np.linspace(-max_di, 0, 300); r_vec_e = np.linspace(0, max_de, 300)
     Ri, Xi = np.meshgrid(r_vec_i, x_grid); Re, Xe = np.meshgrid(r_vec_e, x_grid)
-
-    # Campos
+    
     T_field_i = np.full_like(Ri, np.nan); T_field_e = np.full_like(Re, np.nan)
     mask_i = (Ri<=0) & (np.abs(Ri) <= di_g.reshape(-1,1))
     yi = np.abs(Ri[mask_i]); di_b = (di_g.reshape(-1,1)*np.ones_like(Ri))[mask_i]
     Twi = (Tw_g.reshape(-1,1)*np.ones_like(Ri))[mask_i]
     T_field_i[mask_i] = perfil_temp_parabolico(yi, di_b, Twi, T_s_int)
-
+    
     mask_e = (Re>=0) & (Re <= de_visual.reshape(-1,1))
     ye = Re[mask_e]; de_b = (de_visual.reshape(-1,1)*np.ones_like(Re))[mask_e]
     Twe = (Tw_g.reshape(-1,1)*np.ones_like(Re))[mask_e]
     T_field_e[mask_e] = perfil_temp_linear(ye, de_b, Twe, T_s_ext)
 
-    # Plot Split
     fig, (ax_int, ax_ext) = plt.subplots(1, 2, figsize=(12, 6), sharey=True,
                                          gridspec_kw={'width_ratios': [1, 1], 'wspace': 0})
-
+    
     pcm_i = ax_int.contourf(Ri, Xi, T_field_i, 100, cmap='plasma')
     ax_int.plot(-di_g, x_grid, 'k-', lw=2); ax_int.axvline(0, c='k', lw=4)
     ax_int.set_xlim(-max_di, 0); ax_int.invert_yaxis()
     ax_int.set_ylabel("Posição Axial (m)"); ax_int.set_xlabel("Raio Interno (mm)")
-
+    
     def abs_format(x, pos): return f"{abs(x):.2f}"
     ax_int.xaxis.set_major_formatter(plt.FuncFormatter(abs_format))
-
+    
     pcm_e = ax_ext.contourf(Re, Xe, T_field_e, 100, cmap='winter_r')
     ax_ext.plot(de_visual, x_grid, 'k-', lw=2); ax_ext.axvline(0, c='k', lw=4)
     ax_ext.set_xlim(0, max_de); ax_ext.set_xlabel("Raio Externo (mm)")
-
     ax_ext.xaxis.get_major_ticks()[0].label1.set_visible(False)
-
+    
     title_s = " [Ext. Limitado]" if Pr_val > 10 else ""
     fig.suptitle(f"Campo de Temperatura | Pr = {Pr_val}{title_s}", y=0.95)
-
+    
     c_int = [to_rgba(c) for c in ['#004D40','#00796B','#388E3C']]
     c_ext = [to_rgba(c) for c in ['#990000','#CC0000','#FF3333']]
     plot_vetores_no_eixo(ax_int, 'int', c_int, x_grid, di_g, 4, pref, n_setas_internas=16)
     plot_vetores_no_eixo(ax_ext, 'ext', c_ext, x_grid, de_visual, 4, pref, n_setas_internas=16)
 
-    # Colorbars
+    # Colorbars (Correção)
     div_i = make_axes_locatable(ax_int)
     cax_i = div_i.append_axes("left", size="5%", pad=0.9)
     plt.colorbar(pcm_i, cax=cax_i, label='T Interno (K)', format='%.1f').ax.yaxis.set_ticks_position('left')
     cax_i.yaxis.set_label_position('left')
-
+    
     div_e = make_axes_locatable(ax_ext)
     cax_e = div_e.append_axes("right", size="5%", pad=0.1)
     plt.colorbar(pcm_e, cax=cax_e, label='T Externo (K)', format='%.1f')
-
+    
     plt.show()
 
 # ==============================================================================
 # 6. EXECUÇÃO ORDENADA
 # ==============================================================================
 
+# 1. Teoria
 plot_prandtl_layers_theoretical()
 plot_physical_thickness_growth()
 plot_espessura_externa()
-plot_influencia_externa_aprimorada()
+
+# 2. Sensibilidade
+plot_influencia_adimensionais_nusselt()
 plot_contour_nusselt_externo()
 
+# 3. Simulações
 res_list = []
 for pr in [0.7, 1.0, 100.0]:
     print(f"\nSimulando Caso Pr = {pr}...")
